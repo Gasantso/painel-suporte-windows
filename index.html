@@ -1,0 +1,244 @@
+﻿<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Suporte Windows</title>
+<style>
+:root{--ink:#18213d;--muted:#536180;--primary:#4145c7;--border:#dce1f1;--danger:#aa2039}
+*{box-sizing:border-box;scrollbar-color:#a6afd0 transparent;scrollbar-width:thin}
+html,body{height:100%;margin:0;overflow:hidden}
+body{height:100dvh;background:#f4f5fc;color:var(--ink);font:15px/1.5 "Segoe UI",sans-serif;display:grid;grid-template-columns:244px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+body.fold{grid-template-columns:76px minmax(0,1fr)}
+button,input{font:inherit;border:0;border-radius:10px;padding:10px 15px;accent-color:var(--primary)}
+button{background:var(--primary);color:white;cursor:pointer;font-weight:600;white-space:nowrap}
+button:hover{filter:brightness(1.1)}button:disabled{opacity:.65;cursor:wait}
+:focus-visible{outline:3px solid #969afa;outline-offset:2px}
+aside{overflow:auto;min-height:0;padding:20px 12px;display:flex;flex-direction:column;gap:6px;background:linear-gradient(175deg,#192248,#131831);color:white}
+aside button,header{display:flex;align-items:center;gap:13px;flex:0 0 44px;padding:0 15px;white-space:nowrap}
+header{font-weight:650;font-size:18px;letter-spacing:-.4px;margin-bottom:14px}
+header i{flex:none;width:21px;height:21px;border-radius:4px;background:conic-gradient(#a5acff 25%,#747ef8 0 50%,#b596ff 0 75%,#769cff 0);position:relative}
+header i:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 45%,#192248 45% 55%,transparent 55%),linear-gradient(90deg,transparent 45%,#192248 45% 55%,transparent 55%)}
+aside button{font-weight:500;color:#d5daf6;background:transparent}
+aside button:hover{background:#303962}aside button.on{background:#4548bd;color:white}
+aside svg{width:21px;height:21px;flex:none}aside button:last-child{margin-top:auto}
+.fold aside span{display:none}
+main{height:100%;width:100%;max-width:1500px;margin:0 auto;min-width:0;display:flex;flex-direction:column;padding:clamp(16px,3vw,46px);overflow:hidden}
+.top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+#reload{background:#e5e7ff;color:#3335aa}
+small{color:var(--primary);font-weight:700;letter-spacing:1.4px}
+h1{font-size:clamp(26px,3vw,36px);margin:2px 0 0;letter-spacing:-1px;line-height:1.25}
+h2{font-size:19px;line-height:1.35;text-wrap:balance}
+p,#status{color:var(--muted);text-wrap:pretty}
+#status{min-height:23px;margin:8px 0 16px}
+#content{min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-gutter:stable}
+section,.box{background:white;border:1px solid var(--border);border-radius:15px;padding:22px;overflow:auto;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:22px}
+article{min-width:0;overflow-wrap:break-word}article span{display:block;color:var(--muted);font-size:13px;margin-bottom:5px}article b{font-size:16px;line-height:1.45}
+section:has(table){max-height:55vh;overflow:auto;padding:0}
+table{border-collapse:separate;border-spacing:0;width:100%;text-align:left;font-size:14px}
+td,th{padding:12px 14px;border-bottom:1px solid #e8ebf6;white-space:nowrap;vertical-align:middle}
+td:first-child{font-weight:600}td[data-key="Nome"],td[data-key="Editor"],td[data-key="Adaptador"],td[data-key="Grupo"]{white-space:normal;min-width:15ch;max-width:36ch}
+td[data-key="Nome"]{min-width:22ch}td[data-key="IP"]{white-space:pre}
+th{position:sticky;top:0;z-index:1;color:#495478;background:#edf0fc}tr:last-child td{border-bottom:0}tr:hover td{background:#f6f7ff}
+td button{padding:7px 12px}
+input{border:1px solid #c8cfea}label{display:inline-flex;gap:6px;margin:0 20px 12px 0}
+pre{white-space:pre-wrap;overflow-wrap:break-word}progress{width:100%;accent-color:var(--primary)}
+.alert{color:var(--danger);font-weight:650;background:#fff1f3}
+section.alert td{color:#90192b}section.alert button,.danger{background:var(--danger)}
+.tools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:15px}.tools input{flex:1;min-width:min(100%,210px)}
+@media(max-width:800px){
+ body,body.fold{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+ aside{flex-direction:row;padding:6px;align-items:center}
+ aside button,header{height:44px;padding:0 11px;flex-basis:auto}
+ header{margin:0}header span{display:none}aside button:last-child{margin:0}
+ #reload{font-size:13px;padding:8px 10px}
+ #content{padding-right:0}.grid{gap:16px}section{padding:16px}
+}
+@media(max-width:480px){small{font-size:10px;letter-spacing:1px}.tools>*{width:100%}h1{font-size:25px}}
+.hardware{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-bottom:16px}
+.hardware section{margin:0;overflow-wrap:break-word;min-width:0}
+.hardware h2{display:flex;gap:10px;align-items:center;color:var(--primary);font-size:15px;margin:0 0 16px}
+.hardware svg{width:22px;height:22px;flex:none}
+.hardware b{font-size:18px;white-space:pre-line}
+.hardware p{margin:8px 0 0;font-size:14px}
+details{background:white;border:1px solid var(--border);border-radius:14px}
+summary{cursor:pointer;font-weight:600;padding:17px 22px}
+details section{border:none;margin:0;padding-top:6px}
+@media(min-width:1000px){.hardware{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<aside><header title="Suporte Windows"><i aria-hidden="true"></i><span>Suporte Windows</span></header></aside>
+<main><div class="top"><div><small>DIAGNÓSTICO LOCAL</small><h1></h1></div><button id="reload">↻ Recarregar dados</button></div><div id="status" role="status"></div><div id="content"></div></main>
+<script>
+const $=s=>document.querySelector(s), nav=$('aside'), area=$('#content'), statusLine=$('#status')
+const key=location.hash.slice(1)||sessionStorage.getItem('painel')
+if(key)sessionStorage.setItem('painel',key)
+history.replaceState(null,'','/')
+let panel,tab=0,busy=false,offers=null,inactive=false,noIP=false,term=''
+const names=['Visão geral','Hardware','Rede','Aplicativos','Bateria','Limpeza','Avançado']
+let pending=null,profile=null,preview=null
+const labels={Reinicializacao:'Reinicialização',Baixar:'Para baixar',Instalar:'Para instalar',Projeto:'Capacidade de projeto',Perda:'Capacidade perdida',Desgaste:'Desgaste estimado',UsuarioAtual:'Usuário conectado',InstalacaoAtual:'Instalação da versão atual',PrimeiroRegistro:'Instalação mais antiga registrada',UltimaGrandeAtualizacao:'Última grande atualização',TotalRaiz:'Arquivos na raiz',TempoAtivo:'Tempo desde o boot',Inicializacao:'Última inicialização',Vinculo:'Vínculo',LivreGiB:'Livre (GiB)',TotalGiB:'Total (GiB)',Versao:'Versão',Referencia:'Referência',Saude:'Saúde estimada',ContasLocais:'Contas locais',PerfisNaoEspeciais:'Perfis não especiais',SessoesDeLogonInterativo:'Sessões de logon interativo',AdministradorAtivo:'Administrador ativo',SinalCBS:'Reinício · CBS',SinalWindowsUpdate:'Reinício · Windows Update',ArquivosTMP:'Arquivos .tmp',OutrosOuRecentes:'Outros ou recentes',CargaPlena:'Capacidade de carga plena',Nova:'Disponível',Atual:'Instalada'}
+function el(tag,text,parent=area){let n=document.createElement(tag);if(text!=null)n.textContent=text;parent.append(n);return n}
+function btn(text,fn,parent){let n=el('button',text,parent);n.onclick=fn;return n}
+function val(k,v){return v==null||v===''?'—':k==='Inicializacao'?new Date(v).toLocaleString('pt-BR'):v===true?'Sim':v===false?'Não':v}
+async function task(route,msg,done){
+ if(busy)return
+ busy=true;statusLine.textContent=msg;document.querySelectorAll('button').forEach(b=>b.disabled=true)
+ try{
+ let r=await fetch('/'+route,{method:'POST',headers:{'X-Painel':key}})
+ if(!r.ok)throw Error(r.status)
+ let data=await r.json();statusLine.textContent='';done(data)
+ }catch(e){statusLine.textContent=route==='previa'||route.startsWith('limpar/')?'Prévia vencida ou pasta temporária indisponível. Confira %TEMP% e gere outra prévia.':route==='buscar'?'Consulta indisponível. Verifique a conexão e o WinGet no terminal.':route.startsWith('atualizar/')?'Atualização não confirmada. Confira o terminal e verifique novamente.':'Conexão indisponível. Abra o painel pelo script.'}
+ finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+}
+function load(){task('dados','Coletando dados do Windows…',d=>{panel=d.painel;pending=null;if(tab===6)setTimeout(checkPending,0);preview=null;profile=null;render();measureProfile();statusLine.textContent='Dados locais coletados às '+new Date().toLocaleTimeString()})}
+function table(rows,parent=area,update=false){
+ let box=el('section',null,parent)
+ if(!rows.length){el('p','Nenhum registro nesta seleção.',box);return}
+ if(update)box.className='alert'
+ let t=el('table',null,box),head=el('tr',null,t),keys=Object.keys(rows[0]).filter(k=>k!=='Chave')
+ keys.forEach(k=>el('th',labels[k]||k,head))
+ if(update)el('th','Ação',head)
+ for(let row of rows){let tr=el('tr',null,t);keys.forEach(k=>{let value=val(k,row[k]);let cell=el('td',k==='IP'?String(value).split(', ').join('\n'):value,tr);cell.dataset.key=k;if(row[k]==='Revisar')cell.className='alert'})
+ if(update)btn('Atualizar',()=>upgrade(row),el('td',null,tr))}
+}
+function cards(rows){
+ for(let row of rows){let grid=el('section');grid.className='grid'
+ for(let [k,v] of Object.entries(row)){let a=el('article',null,grid);el('span',labels[k]||k,a);el('b',val(k,v),a)}}
+}
+function toggle(text,checked,fn){let l=el('label'),i=el('input',null,l);i.type='checkbox';i.checked=checked;i.onchange=()=>{fn(i.checked);render()};el('span',text,l)}
+function scan(){offers=null;render();task('buscar','Consultando o catálogo do WinGet…',d=>{offers=d.itens;render()})}
+function upgrade(row){
+ if(!confirm('Atualizar '+row.Nome+' ('+row.Id+') de '+row.Atual+' para '+row.Nova+'? O instalador pode pedir permissão no Windows. Salve seu trabalho antes de continuar.'))return
+ offers=null;render()
+ task('atualizar/'+row.Chave,'Atualizando '+row.Nome+'… Confira o instalador e o terminal do painel.',()=>{statusLine.textContent='WinGet concluiu a operação. Verifique novamente para conferir as versões e recarregue o inventário.'})
+}
+function visible(n){return (inactive||n.Estado==='Up')&&(noIP||!!String(n.IP||'').trim())}
+function render(){
+ area.replaceChildren();$('h1').textContent=names[tab]
+ nav.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',Number(b.dataset.tab)===tab))
+ if(!panel)return
+ function rows(i){if(panel[i].Estado!=='OK')el('p',panel[i].Secao+' · '+panel[i].Estado);return panel[i].Dados}
+ switch(tab){
+ case 0:cards(rows(0));el('p','A data pode vir do histórico de eventos ou ser estimada a partir de uma mudança de build.');userCard();el('p','A Inicialização Rápida pode preservar o tempo ativo após desligar.');el('h2','Armazenamento');for(let d of rows(1)){let box=el('section');el('b',d.Disco+' · '+d.LivreGiB+' GiB livres de '+d.TotalGiB+' GiB',box);let p=el('progress',null,box);p.max=d.TotalGiB;p.value=d.TotalGiB-d.LivreGiB}break
+ case 1:{
+ let hw=rows(8)[0]
+ if(!hw)break
+ let grid=el('div');grid.className='hardware'
+ function tile(icon,title,value,info){
+   let card=el('section',null,grid),heading=el('h2',null,card)
+   let symbol=nav.querySelector('[data-tab="1"] svg').cloneNode(true)
+   symbol.querySelector('path').setAttribute('d',icon)
+   heading.append(symbol,document.createTextNode(title))
+   el('b',value||'Indisponível',card)
+   if(info)el('p',info,card)
+ }
+ let specs=[hw.Nucleos&&hw.Nucleos+' núcleos físicos',hw.Logicos&&hw.Logicos+' processadores lógicos'].filter(Boolean)
+ tile(icons[1],'Processador',hw.Processador,specs.join(' · '))
+ tile('M2 5H22V17H2ZM6 9V13M10 9V13M14 9V13M18 9V13M5 17V20M10 17V20M15 17V20M20 17V20','Memória RAM instalada',hw.RAM,hw.Modulos?'Composição · '+hw.Modulos:'')
+ tile('M2 4H22V17H2ZM12 17V21M7 21H17','Vídeo',hw.Video)
+ tile('M5 4H19L22 13V20H2V13ZM2 13H22M6 16.5H7M10 16.5H11','Discos físicos',hw.Unidades)
+ let more=el('details');el('summary','Equipamento, placa-mãe e BIOS',more)
+ let extra=el('section',null,more);extra.className='grid'
+ for(let [title,value] of Object.entries({'Fabricante':hw.Fabricante,'Modelo':hw.Modelo,'Placa-mãe':hw.PlacaMae,'Versão da BIOS':hw.BIOS})){
+ let item=el('article',null,extra);el('span',title,item);el('b',value||'Indisponível',item)}
+ break}
+ case 2:{
+ toggle('Mostrar sem IP',noIP,x=>noIP=x);toggle('Incluir inativos',inactive,x=>inactive=x)
+ let all=rows(2),sel=all.filter(visible)
+ el('p',sel.length+' de '+all.length+' adaptadores. Ative os dois filtros para ver todos. VPN estimada por tipo e nome.')
+ table(sel);break}
+ case 3:{
+ let bar=el('div');bar.className='tools'
+ let input=el('input',null,bar);input.placeholder='Filtrar por nome ou editor';input.value=term
+ btn('Verificar atualizações',scan,bar)
+ let data=rows(3),box=el('div')
+ input.oninput=()=>{
+ term=input.value;box.replaceChildren()
+ let match=a=>(a.Nome+' '+(a.Editor||a.Id)).toLowerCase().includes(term.toLowerCase())
+ if(offers){
+ let list=offers.filter(match)
+ let h=el('h2',list.length+' com atualização disponível · WinGet',box)
+ if(list.length){h.style.color='#af1c32';table(list.map(x=>({...x,Aviso:'Desatualizado'})),box,true)}
+ }else el('p','Clique em Verificar atualizações para consultar a fonte online do WinGet.',box)
+ el('h2','Inventário local',box)
+ el('p','Revisar indica versão inferior à referência do catálogo local.',box)
+ table(data.filter(match),box)
+ };input.oninput();break}
+ case 4:{
+ let data=rows(4)
+ cards(data)
+ if(data.some(x=>x.Saude)){
+ el('p','A saúde compara a capacidade de carga plena com a de projeto. A perda é a diferença entre essas capacidades, em watts-hora (Wh). A carga atual varia ao longo do dia.')
+ }
+ break}
+ case 5:{
+ el('h2','Temporários do usuário · %TEMP%')
+ el('p','A contagem inclui subpastas acessíveis. A limpeza só remove arquivos .tmp diretamente na raiz, criados e modificados há mais de 7 dias. Arquivos em uso são preservados.')
+ if(preview){
+ cards([{'Total de arquivos':preview.total,'Itens não medidos':preview.omitidos,'Candidatos à limpeza':preview.resumo.ArquivosTMP,'Tamanho estimado':preview.resumo.MiB+' MiB'}])
+ }else cards(rows(6))
+ let bar=el('div');bar.className='tools';btn('Atualizar prévia',checkTemp,bar)
+ if(preview&&preview.resumo.ArquivosTMP)btn('Limpar temporários',cleanTemp,bar).className='danger'
+ else if(preview)el('p','Nenhum arquivo elegível para limpeza.')
+ break}
+ case 6:{
+ let state=pending?.reinicio||panel[7].Dados[0]?.Reinicializacao||'Indisponível'
+ let notice=el('section')
+ if(state==='Pendente')notice.className='alert'
+ el('b',state==='Pendente'?'Reinicialização pendente':state==='Indisponível'?'Estado da reinicialização indisponível':state,notice)
+ el('h2','Windows Update · cache local')
+ if(pending)cards([pending.atualizacoes])
+ break}
+ }}
+function userCard(){
+ el('h2','Perfil atual')
+ let box=el('section');box.className='grid'
+ let u=el('article',null,box);el('span','Usuário conectado',u);el('b',panel[5].Dados[0]?.UsuarioAtual||'Indisponível',u)
+ let a=el('article',null,box);el('span','Tamanho lógico do perfil',a);el('b',profile||'Calculando…',a).id='size'
+ el('p','Estimativa dos arquivos acessíveis do perfil. Links e itens inacessíveis ficam de fora.')
+}
+let generation=0
+async function measureProfile(){
+ let id=++generation,result
+ try{
+ let r=await fetch('/perfil',{method:'POST',headers:{'X-Painel':key}})
+ if(!r.ok)throw Error()
+ let d=await r.json()
+ if(d.pendente){setTimeout(()=>{if(id===generation)measureProfile()},1000);return}
+ result=d.gib.toLocaleString('pt-BR')+' GiB · '+d.arquivos.toLocaleString('pt-BR')+' arquivos · '+d.omitidos+' itens omitidos'
+ }catch{result='Indisponível'}
+ if(id===generation){profile=result;if($('#size'))$('#size').textContent=result}
+}
+function checkPending(){
+ pending=null;render()
+ task('pendencias','Consultando pendências locais do Windows Update…',d=>{pending=d;render()})
+}
+function checkTemp(note=''){
+ preview=null;render()
+ task('previa','Contando arquivos de %TEMP%…',d=>{preview=d;render();statusLine.textContent=note})
+}
+function cleanTemp(){
+ let p=preview
+ if(!p||!confirm('Excluir permanentemente até '+p.resumo.ArquivosTMP+' arquivos .tmp ('+p.resumo.Bytes+' bytes) da raiz de %TEMP% do seu usuário? Somente arquivos com mais de 7 dias. Não será possível desfazer.'))return
+ preview=null;render()
+ task('limpar/'+p.chave,'Limpando temporários…',d=>setTimeout(()=>checkTemp(d.removidos+' removidos · '+d.ignorados+' ignorados · '+d.bytes+' bytes removidos'),0))
+}
+const icons=[
+'M3 10L12 3L21 10V21H15V14H9V21H3Z',
+'M5 5H19V19H5ZM9 9H15V15H9ZM9 2V5M15 2V5M9 19V22M15 19V22M2 9H5M2 15H5M19 9H22M19 15H22',
+'M2 8Q12 0 22 8M5 12Q12 6 19 12M8 16Q12 12 16 16M12 20h.1',
+'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
+'M2 6H19V18H2ZM22 10V14M11 8L8 12H13L10 16',
+'M3 6H21M9 6V3H15V6M5 6L6 21H18L19 6M10 10V17M14 10V17',
+'M3 6H8M12 6H21M3 17H14M18 17H21M8 3H12V9H8ZM14 14H18V20H14Z']
+function menu(title,path,fn){
+ let b=btn('',fn,nav);b.title=title;b.setAttribute('aria-label',title)
+ let svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+ svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('fill','none');svg.setAttribute('stroke','currentColor');svg.setAttribute('stroke-width','1.8');svg.setAttribute('stroke-linecap','round')
+ let p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',path);svg.append(p);b.append(svg);el('span',title,b);return b
+}
+const fold=menu('Recolher menu','M3 5H21M3 12H21M3 19H21',()=>{
+ let closed=document.body.classList.toggle('fold')
+ fold.title=closed?'Expandir menu':'Recolher menu';fold.setAttribute('aria-label',fold.title);fold.setAttribute('aria-expanded',String(!closed))
+})
+fold.setAttribute('aria-expanded','true')
+names.forEach((name,i)=>{menu(name,icons[i],()=>{tab=i;area.scrollTop=0;statusLine.textContent='';if(i===5&&panel)checkTemp();else if(i===6&&panel)checkPending();else render()}).dataset.tab=i})
+menu('Encerrar painel','M12 2V11M6 5A9 9 0 1 0 18 5',()=>task('sair','Encerrando…',()=>{sessionStorage.clear();document.body.replaceChildren();el('h2','Painel encerrado. Pode fechar esta aba.',document.body)}))
+$('#reload').onclick=load;render();load()
+</script></html>
