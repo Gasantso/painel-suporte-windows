@@ -33,6 +33,8 @@ function Invoke-SelectedUpgrade ($item) {
 }
 
 function Start-PanelWeb {
+    . "$PSScriptRoot\Tarefas.ps1"
+    $tasks=@{}
     $socket=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
     $socket.ExclusiveAddressUse=$true
     $socket.Start()
@@ -45,6 +47,7 @@ function Start-PanelWeb {
         Write-Host "Painel local em $base • Mantenha esta janela aberta. Ctrl+C encerra."
         Start-Process "$base/#$token"
         while (!$end) {
+            Update-ReadTasks $tasks
             if (!$socket.Pending()) {Start-Sleep -Milliseconds 100; continue}
             $client=$socket.AcceptTcpClient()
             try {
@@ -67,9 +70,8 @@ function Start-PanelWeb {
                         $route=$Matches[1]
                         try {
                             $data=switch -Regex ($route) {
-                                '^dados$' { @{painel=@(Get-Panel)} }
-                                '^relatorio$' { @{texto=New-SafeReport @(Get-Panel)} }
-                                '^pendencias$' { @{reinicio=(Get-AdvancedSummary).Reinicializacao;atualizacoes=Get-PendingUpdates} }
+
+
                                 '^perfil$' {
                                     Initialize-LocalFiles
                                     $homeDir=Get-CheckedDirectory ([Environment]::GetFolderPath('UserProfile'))
@@ -91,11 +93,30 @@ function Start-PanelWeb {
                                 '^limpar/([a-f0-9]{32})$' {
                                     Invoke-TempCleanup $plan $Matches[1]
                                 }
-                                '^buscar$' {
-                                    $offers=@()
-                                    $offers=@(Get-UpgradeList)
-                                    $expires=[datetime]::UtcNow.AddMinutes(15)
-                                    @{itens=$offers}
+                                '^iniciar/(buscar|discos|wifi|impressoras|defender|pendencias|dados)$' {
+                                    
+                                    $name=$Matches[1]
+                                    if (!$tasks[$name].Process) {
+                                        if ($name -eq 'buscar') {$offers=@()}
+                                        $tasks[$name]=Start-ReadTask $name
+                                    }
+                                    @{id=$tasks[$name].Id}
+                                }
+                                '^consulta/([a-f0-9]{32})$' {
+                                    
+                                    $id=$Matches[1]
+                                    $job=$tasks.Values | Where-Object Id -CEQ $id
+                                    if (!$job) {throw 'Consulta inválida'}
+                                    if ($job.Process) {@{pendente=$true}}
+                                    elseif ($job.Error) {@{erro=$job.Error}}
+                                    else {
+                                        if ($job.Name -eq 'buscar' -and !$job.Delivered) {
+                                            $offers=@($job.Result.itens)
+                                            $expires=[datetime]::UtcNow.AddMinutes(15)
+                                            $job.Delivered=$true
+                                        }
+                                        $job.Result
+                                    }
                                 }
                                 '^atualizar/([a-f0-9]{32})$' {
                                     $key=$Matches[1]
@@ -118,14 +139,16 @@ function Start-PanelWeb {
                 $buffer=[Text.Encoding]::ASCII.GetBytes($head)
                 $stream.Write($buffer,0,$buffer.Length)
                 $stream.Write($bytes,0,$bytes.Length)
-                if ($first -eq 'POST /dados HTTP/1.1' -and $code -eq '200 OK' -and !$ready) {
+                if ($route -like 'consulta/*' -and $code -eq '200 OK' -and $data.painel -and !$ready) {
                     Write-Host 'Painel conectado. Dados enviados ao navegador.'
                     $ready=$true
                 }
             } catch { Write-Verbose 'Conexão interrompida' } finally {$client.Close()}
         }
-    } finally {$socket.Stop()}
+    } finally {$socket.Stop(); foreach ($job in $tasks.Values) {Stop-ReadTask $job}}
 }
+
+
 
 
 

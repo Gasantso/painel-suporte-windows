@@ -1,6 +1,6 @@
 ﻿#requires -Version 5.1
 [CmdletBinding()]
-param([switch]$Console,[switch]$SemInterface,[switch]$Relatorio,[string]$Filtro='')
+param([switch]$Biblioteca,[switch]$Console,[switch]$SemInterface,[switch]$Relatorio,[string]$Filtro='')
 $ErrorActionPreference='Stop'
 . "$PSScriptRoot\Coleta.ps1"
 . "$PSScriptRoot\Hardware.ps1"
@@ -54,6 +54,7 @@ function Show-Section ($section) {
     }
 }
 
+if ($Biblioteca) {return}
 if (!$Console -and !$SemInterface -and !$Relatorio) {
     . "$PSScriptRoot\Web.ps1"
     Start-PanelWeb
@@ -89,3 +90,4 @@ do {
         }
     } until ($choice -eq 'A')
 } while ($true)
+

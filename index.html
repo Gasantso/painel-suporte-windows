@@ -61,6 +61,15 @@ details{background:white;border:1px solid var(--border);border-radius:14px}
 summary{cursor:pointer;font-weight:600;padding:17px 22px}
 details section{border:none;margin:0;padding-top:6px}
 @media(min-width:1000px){.hardware{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+aside{gap:4px;padding-top:12px}aside button{flex-basis:41px}header{margin-bottom:6px}
+.hardware{margin-bottom:14px}
+.flow{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.flow h2{margin:0}.flow button,.retry{font-size:14px;background:#e4e7ff;color:#373aa9}
+.sub{display:flex;gap:8px;margin-bottom:18px}.sub button[aria-pressed=false]{background:#e5e9f8;color:#394364}
+.hint{border-left:4px solid #6b6de1;background:#ebedff;padding:14px 18px;color:#37416f;border-radius:6px;max-width:90ch}
+.wait{font-size:14px;color:#4046aa}
+@media(max-width:800px){aside button{flex-basis:auto}}
 </style>
 <aside><header title="Suporte Windows"><i aria-hidden="true"></i><span>Suporte Windows</span></header></aside>
 <main><div class="top"><div><small>DIAGNÓSTICO LOCAL</small><h1></h1></div><button id="reload">↻ Recarregar dados</button></div><div id="status" role="status"></div><div id="content"></div></main>
@@ -70,7 +79,7 @@ const key=location.hash.slice(1)||sessionStorage.getItem('painel')
 if(key)sessionStorage.setItem('painel',key)
 history.replaceState(null,'','/')
 let panel,tab=0,busy=false,offers=null,inactive=false,noIP=false,term=''
-const names=['Visão geral','Hardware','Rede','Aplicativos','Bateria','Limpeza','Avançado']
+const names=['Visão geral','Hardware','Rede','Aplicativos','Bateria','Limpeza','Avançado','Impressoras','Segurança']
 let pending=null,profile=null,preview=null
 const labels={Reinicializacao:'Reinicialização',Baixar:'Para baixar',Instalar:'Para instalar',Projeto:'Capacidade de projeto',Perda:'Capacidade perdida',Desgaste:'Desgaste estimado',UsuarioAtual:'Usuário conectado',InstalacaoAtual:'Instalação da versão atual',PrimeiroRegistro:'Instalação mais antiga registrada',UltimaGrandeAtualizacao:'Última grande atualização',TotalRaiz:'Arquivos na raiz',TempoAtivo:'Tempo desde o boot',Inicializacao:'Última inicialização',Vinculo:'Vínculo',LivreGiB:'Livre (GiB)',TotalGiB:'Total (GiB)',Versao:'Versão',Referencia:'Referência',Saude:'Saúde estimada',ContasLocais:'Contas locais',PerfisNaoEspeciais:'Perfis não especiais',SessoesDeLogonInterativo:'Sessões de logon interativo',AdministradorAtivo:'Administrador ativo',SinalCBS:'Reinício · CBS',SinalWindowsUpdate:'Reinício · Windows Update',ArquivosTMP:'Arquivos .tmp',OutrosOuRecentes:'Outros ou recentes',CargaPlena:'Capacidade de carga plena',Nova:'Disponível',Atual:'Instalada'}
 function el(tag,text,parent=area){let n=document.createElement(tag);if(text!=null)n.textContent=text;parent.append(n);return n}
@@ -78,15 +87,15 @@ function btn(text,fn,parent){let n=el('button',text,parent);n.onclick=fn;return 
 function val(k,v){return v==null||v===''?'—':k==='Inicializacao'?new Date(v).toLocaleString('pt-BR'):v===true?'Sim':v===false?'Não':v}
 async function task(route,msg,done){
  if(busy)return
- busy=true;statusLine.textContent=msg;document.querySelectorAll('button').forEach(b=>b.disabled=true)
+ busy=true;statusLine.textContent=msg;document.querySelectorAll('button:enabled').forEach(b=>{b.disabled=true;b.dataset.locked='1'})
  try{
  let r=await fetch('/'+route,{method:'POST',headers:{'X-Painel':key}})
  if(!r.ok)throw Error(r.status)
  let data=await r.json();statusLine.textContent='';done(data)
  }catch(e){statusLine.textContent=route==='previa'||route.startsWith('limpar/')?'Prévia vencida ou pasta temporária indisponível. Confira %TEMP% e gere outra prévia.':route==='buscar'?'Consulta indisponível. Verifique a conexão e o WinGet no terminal.':route.startsWith('atualizar/')?'Atualização não confirmada. Confira o terminal e verifique novamente.':'Conexão indisponível. Abra o painel pelo script.'}
- finally{busy=false;document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ finally{busy=false;document.querySelectorAll('button[data-locked]').forEach(b=>{b.disabled=false;delete b.dataset.locked})}
 }
-function load(){task('dados','Coletando dados do Windows…',d=>{panel=d.painel;pending=null;if(tab===6)setTimeout(checkPending,0);preview=null;profile=null;render();measureProfile();statusLine.textContent='Dados locais coletados às '+new Date().toLocaleTimeString()})}
+function load(){if(!jobs.dados){$('#reload').disabled=true;statusLine.textContent='Coletando dados do Windows…';query('dados')}}
 function table(rows,parent=area,update=false){
  let box=el('section',null,parent)
  if(!rows.length){el('p','Nenhum registro nesta seleção.',box);return}
@@ -102,7 +111,78 @@ function cards(rows){
  for(let [k,v] of Object.entries(row)){let a=el('article',null,grid);el('span',labels[k]||k,a);el('b',val(k,v),a)}}
 }
 function toggle(text,checked,fn){let l=el('label'),i=el('input',null,l);i.type='checkbox';i.checked=checked;i.onchange=()=>{fn(i.checked);render()};el('span',text,l)}
-function scan(){offers=null;render();task('buscar','Consultando o catálogo do WinGet…',d=>{offers=d.itens;render()})}
+const jobs={},results={},errors={}
+const types={0:'dados',1:'discos',2:'wifi',3:'buscar',6:'pendencias',7:'impressoras',8:'defender'}
+let printerTab='filas'
+async function request(path){
+ const response=await fetch('/'+path,{method:'POST',headers:{'X-Painel':key},signal:AbortSignal.timeout(12000)})
+ if(!response.ok)throw Error('conexao')
+ return response.json()
+}
+async function query(name){
+ if(jobs[name]||busy)return
+ jobs[name]=true;delete errors[name];delete results[name]
+ if(name==='buscar')offers=null
+ if(name==='pendencias')pending=null
+ if(name==='dados'||types[tab]===name)render()
+ try{
+  const {id}=await request('iniciar/'+name)
+  const until=Date.now()+100000
+  for(;;){
+   if(Date.now()>until)throw Error('tempo')
+   await new Promise(resolve=>setTimeout(resolve,650))
+   const d=await request('consulta/'+id)
+   if(d.pendente)continue
+   if(d.erro)throw Error(d.erro)
+   results[name]=d
+   if(name==='buscar')offers=d.itens
+   if(name==='pendencias')pending=d
+   if(name==='dados'){
+    panel=d.painel;preview=null;profile=null;measureProfile()
+    statusLine.textContent='Dados locais coletados às '+new Date().toLocaleTimeString()
+   }
+   break
+  }
+ }catch(e){
+  errors[name]=(e.message==='tempo'||e.name==='TimeoutError')?'Tempo esgotado.':'Consulta indisponível.'
+ }finally{
+  jobs[name]=false
+  if(name==='dados'){
+   $('#reload').disabled=false
+   if(errors[name])statusLine.textContent=errors[name]+' Use Recarregar dados para tentar novamente.'
+   else if(tab===5)checkTemp()
+   else if(types[tab]&&tab!==0&&tab!==3)query(types[tab])
+  }
+  if(!busy&&(name==='dados'||types[tab]===name))render()
+ }
+}
+function controls(name,title){
+ const bar=el('div');bar.className='flow'
+ el('h2',title,bar)
+ const button=btn(jobs[name]?'Consultando…':errors[name]?'Tentar novamente':'Atualizar',()=>query(name),bar)
+ button.disabled=!!jobs[name]
+ if(errors[name])el('p',errors[name]+' Verifique as permissões e a disponibilidade do serviço.').className='alert'
+ return results[name]
+}
+function scan(){query('buscar')}
+function printers(){
+ const info=controls('impressoras','Serviço de impressão')
+ const sub=el('div');sub.className='sub'
+ for(const [k,label] of [['filas','Filas'],['drivers','Drivers']]){
+  const button=btn(label,()=>{printerTab=k;render()},sub)
+  button.setAttribute('aria-pressed',String(k===printerTab))
+ }
+ if(!info)return
+ if(!info[printerTab+'OK'])el('p','Não foi possível verificar esta lista.').className='hint'
+ else table(info[printerTab])
+ el('p',printerTab==='drivers'?'Filas offline também contam. Sem fila detectada indica apenas um candidato à revisão. A remoção de drivers está desabilitada.':'A lista inclui filas locais, compartilhadas e virtuais visíveis nesta sessão.').className='hint'
+}
+function security(){
+ const info=controls('defender','Microsoft Defender')
+ if(info)cards(info.itens)
+ el('p','No modo passivo, outro antivírus pode assumir a proteção. O estado do Defender, isoladamente, não confirma se o computador está desprotegido.').className='hint'
+ el('p','Somente leitura. Um traço indica informação não fornecida pelo Windows.')
+}
 function upgrade(row){
  if(!confirm('Atualizar '+row.Nome+' ('+row.Id+') de '+row.Atual+' para '+row.Nova+'? O instalador pode pedir permissão no Windows. Salve seu trabalho antes de continuar.'))return
  offers=null;render()
@@ -113,6 +193,8 @@ function render(){
  area.replaceChildren();$('h1').textContent=names[tab]
  nav.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',Number(b.dataset.tab)===tab))
  if(!panel)return
+ if(tab===7){printers();return}
+ if(tab===8){security();return}
  function rows(i){if(panel[i].Estado!=='OK')el('p',panel[i].Secao+' · '+panel[i].Estado);return panel[i].Dados}
  switch(tab){
  case 0:cards(rows(0));el('p','A data pode vir do histórico de eventos ou ser estimada a partir de uma mudança de build.');userCard();el('p','A Inicialização Rápida pode preservar o tempo ativo após desligar.');el('h2','Armazenamento');for(let d of rows(1)){let box=el('section');el('b',d.Disco+' · '+d.LivreGiB+' GiB livres de '+d.TotalGiB+' GiB',box);let p=el('progress',null,box);p.max=d.TotalGiB;p.value=d.TotalGiB-d.LivreGiB}break
@@ -133,6 +215,12 @@ function render(){
  tile('M2 5H22V17H2ZM6 9V13M10 9V13M14 9V13M18 9V13M5 17V20M10 17V20M15 17V20M20 17V20','Memória RAM instalada',hw.RAM,hw.Modulos?'Composição · '+hw.Modulos:'')
  tile('M2 4H22V17H2ZM12 17V21M7 21H17','Vídeo',hw.Video)
  tile('M5 4H19L22 13V20H2V13ZM2 13H22M6 16.5H7M10 16.5H11','Discos físicos',hw.Unidades)
+ const disk=controls('discos','Saúde dos discos')
+ if(disk){
+  if(disk.itens.length)cards(disk.itens)
+  else el('p','Sem indicadores disponíveis.')
+  el('p','O Windows informa o estado de cada disco. Um traço indica um dado ausente. A temperatura e o desgaste não determinam a saúde geral.')
+ }
  let more=el('details');el('summary','Equipamento, placa-mãe e BIOS',more)
  let extra=el('section',null,more);extra.className='grid'
  for(let [title,value] of Object.entries({'Fabricante':hw.Fabricante,'Modelo':hw.Modelo,'Placa-mãe':hw.PlacaMae,'Versão da BIOS':hw.BIOS})){
@@ -142,11 +230,22 @@ function render(){
  toggle('Mostrar sem IP',noIP,x=>noIP=x);toggle('Incluir inativos',inactive,x=>inactive=x)
  let all=rows(2),sel=all.filter(visible)
  el('p',sel.length+' de '+all.length+' adaptadores. Ative os dois filtros para ver todos. VPN estimada por tipo e nome.')
- table(sel);break}
+ table(sel)
+ const wifi=controls('wifi','Conexão Wi-Fi')
+ if(wifi){
+  const active=wifi.itens.filter(item=>sel.some(a=>a.Adaptador===item['Wi-Fi']))
+  if(active.length)cards(active)
+  else el('p','Nenhuma interface Wi-Fi ativa nesta seleção.')
+  el('p','Sinal em dBm e barras de qualidade são leituras independentes. A taxa do enlace não mede a velocidade da internet. Um traço indica informação indisponível.')
+ }
+ break}
  case 3:{
  let bar=el('div');bar.className='tools'
  let input=el('input',null,bar);input.placeholder='Filtrar por nome ou editor';input.value=term
- btn('Verificar atualizações',scan,bar)
+ const scanButton=btn(jobs.buscar?'Consultando WinGet…':errors.buscar?'Tentar novamente':'Verificar atualizações',scan,bar)
+ scanButton.disabled=!!jobs.buscar
+ if(jobs.buscar)el('p','Consulta em segundo plano. Você pode navegar ou encerrar o painel.').className='wait'
+ if(errors.buscar)el('p',errors.buscar+' Confira o WinGet e sua conexão.').className='alert'
  let data=rows(3),box=el('div')
  input.oninput=()=>{
  term=input.value;box.replaceChildren()
@@ -155,7 +254,7 @@ function render(){
  let list=offers.filter(match)
  let h=el('h2',list.length+' com atualização disponível · WinGet',box)
  if(list.length){h.style.color='#af1c32';table(list.map(x=>({...x,Aviso:'Desatualizado'})),box,true)}
- }else el('p','Clique em Verificar atualizações para consultar a fonte online do WinGet.',box)
+ }else if(!jobs.buscar&&!errors.buscar)el('p','Clique em Verificar atualizações para consultar a fonte online do WinGet.',box)
  el('h2','Inventário local',box)
  el('p','Revisar indica versão inferior à referência do catálogo local.',box)
  table(data.filter(match),box)
@@ -182,7 +281,7 @@ function render(){
  let notice=el('section')
  if(state==='Pendente')notice.className='alert'
  el('b',state==='Pendente'?'Reinicialização pendente':state==='Indisponível'?'Estado da reinicialização indisponível':state,notice)
- el('h2','Windows Update · cache local')
+ controls('pendencias','Windows Update · cache local')
  if(pending)cards([pending.atualizacoes])
  break}
  }}
@@ -205,10 +304,7 @@ async function measureProfile(){
  }catch{result='Indisponível'}
  if(id===generation){profile=result;if($('#size'))$('#size').textContent=result}
 }
-function checkPending(){
- pending=null;render()
- task('pendencias','Consultando pendências locais do Windows Update…',d=>{pending=d;render()})
-}
+
 function checkTemp(note=''){
  preview=null;render()
  task('previa','Contando arquivos de %TEMP%…',d=>{preview=d;render();statusLine.textContent=note})
@@ -226,7 +322,9 @@ const icons=[
 'M3 3H10V10H3ZM14 3H21V10H14ZM3 14H10V21H3ZM14 14H21V21H14Z',
 'M2 6H19V18H2ZM22 10V14M11 8L8 12H13L10 16',
 'M3 6H21M9 6V3H15V6M5 6L6 21H18L19 6M10 10V17M14 10V17',
-'M3 6H8M12 6H21M3 17H14M18 17H21M8 3H12V9H8ZM14 14H18V20H14Z']
+'M3 6H8M12 6H21M3 17H14M18 17H21M8 3H12V9H8ZM14 14H18V20H14Z',
+'M6 9V3H18V9M6 17H3V9H21V17H18M6 14H18V21H6ZM17 11H18',
+'M12 2L21 6V11Q21 18 12 22Q3 18 3 11V6ZM8 12L11 15L16 9']
 function menu(title,path,fn){
  let b=btn('',fn,nav);b.title=title;b.setAttribute('aria-label',title)
  let svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
@@ -238,7 +336,7 @@ const fold=menu('Recolher menu','M3 5H21M3 12H21M3 19H21',()=>{
  fold.title=closed?'Expandir menu':'Recolher menu';fold.setAttribute('aria-label',fold.title);fold.setAttribute('aria-expanded',String(!closed))
 })
 fold.setAttribute('aria-expanded','true')
-names.forEach((name,i)=>{menu(name,icons[i],()=>{tab=i;area.scrollTop=0;statusLine.textContent='';if(i===5&&panel)checkTemp();else if(i===6&&panel)checkPending();else render()}).dataset.tab=i})
+names.forEach((name,i)=>{menu(name,icons[i],()=>{tab=i;area.scrollTop=0;statusLine.textContent='';if(i===5&&panel)checkTemp();else {render();const name=types[i];if(panel&&name&&i!==0&&i!==3&&!results[name]&&!errors[name])query(name)}}).dataset.tab=i})
 menu('Encerrar painel','M12 2V11M6 5A9 9 0 1 0 18 5',()=>task('sair','Encerrando…',()=>{sessionStorage.clear();document.body.replaceChildren();el('h2','Painel encerrado. Pode fechar esta aba.',document.body)}))
 $('#reload').onclick=load;render();load()
 </script></html>
