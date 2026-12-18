@@ -1,4 +1,5 @@
-﻿function Get-DriverLinks ($Queues,$Drivers,[bool]$Complete) {
+﻿. "$PSScriptRoot\Extensoes.ps1"
+function Get-DriverLinks ($Queues,$Drivers,[bool]$Complete) {
     $names=@{}
     foreach ($q in $Queues) {
         if ([string]::IsNullOrWhiteSpace($q.DriverName)) {$Complete=$false;continue}
@@ -13,6 +14,7 @@
 }
 
 function Get-Printing {
+    $history=Read-PrintHistory
     $complete=$true
     $available=$true
     $queues=@()
@@ -23,7 +25,7 @@ function Get-Printing {
         filasOK=$complete
         driversOK=$available
         filas=@(foreach ($q in $queues) {
-            [pscustomobject]@{Fila=$q.Name;Porta=$q.PortName;Estado=[string]$q.PrinterStatus;Driver=$q.DriverName}
+            Format-Queue $q $history (Get-Date)
         })
         drivers=@(Get-DriverLinks $queues $drivers $complete)
     }
@@ -49,7 +51,8 @@ function Get-DriveStatus {
             'Saúde informada pelo Windows'=$(if ($health) {$health} else {'Desconhecida'})
             Temperatura=$(if ($c.Temperature -gt 0 -and $c.Temperature -lt 255) {"$($c.Temperature) °C"})
             'Desgaste informado'=$(if ($null -ne $c.Wear -and $c.Wear -ge 0 -and $c.Wear -le 100) {"$($c.Wear) %"})
-            'Horas de uso'=$(if ($null -ne $c.PowerOnHours) {$c.PowerOnHours})
+            'Horas de uso'=(Format-StorageUsage $c $kind).Hours
+            'Escrita acumulada do host · SSD'=(Format-StorageUsage $c $kind).Writes
         }
     }
 }
@@ -71,7 +74,7 @@ function Get-WifiStatus {
     # No scan, location request, SSID or key. Link bars are supplied by Windows.
     $profiles=@()
     try {
-        $json=& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command '[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetConnectionProfiles() | Where-Object IsWlanConnectionProfile | ForEach-Object { [pscustomobject]@{Id=$_.NetworkAdapter.NetworkAdapterId.ToString();Bars=$_.GetSignalBars();Auth=[string]$_.NetworkSecuritySettings.NetworkAuthenticationType;Cipher=[string]$_.NetworkSecuritySettings.NetworkEncryptionType;Level=[string]$_.GetNetworkConnectivityLevel()} } | ConvertTo-Json -Compress' 2>$null
+        $json=& "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command '[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); [Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetConnectionProfiles() | Where-Object IsWlanConnectionProfile | ForEach-Object { [pscustomobject]@{Id=$_.NetworkAdapter.NetworkAdapterId.ToString();ProfileName=$_.ProfileName;Bars=$_.GetSignalBars();Auth=[string]$_.NetworkSecuritySettings.NetworkAuthenticationType;Cipher=[string]$_.NetworkSecuritySettings.NetworkEncryptionType;Level=[string]$_.GetNetworkConnectivityLevel()} } | ConvertTo-Json -Compress' 2>$null
         if ($json) {$profiles=@($json | ConvertFrom-Json)}
     } catch {}
     $signals=@()
@@ -85,6 +88,7 @@ function Get-WifiStatus {
         [pscustomobject]@{
             'Wi-Fi'=$n.Name
             Estado='Ativo'
+            PerfilWiFi=$link.ProfileName
             Conectividade=$link.Level
             'Taxa do enlace'=$(if ($n.Speed -gt 0) {"$([math]::Round($n.Speed/1e6,1)) Mb/s"})
             'Sinal (RSSI)'=$(if ($signal -lt 0 -and $signal -ge -127) {"$signal dBm"})
@@ -94,3 +98,5 @@ function Get-WifiStatus {
         }
     }
 }
+
+

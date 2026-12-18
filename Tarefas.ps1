@@ -1,4 +1,4 @@
-﻿function Start-ReadTask ($Name) {
+﻿function Start-ReadTask ($Name,$Stamp) {
     $info=[Diagnostics.ProcessStartInfo]::new()
     $info.FileName=Join-Path $PSHOME 'pwsh.exe'
     $info.UseShellExecute=$false
@@ -9,11 +9,12 @@
     foreach ($arg in '-NoLogo','-NoProfile','-NonInteractive','-File',"$PSScriptRoot\Consulta.ps1",$Name) {
         $info.ArgumentList.Add($arg)
     }
+    if ($Stamp) {$info.ArgumentList.Add($Stamp)}
     $proc=[Diagnostics.Process]::Start($info)
     @{
         Name=$Name;Process=$proc;Output=$proc.StandardOutput.ReadToEndAsync()
         Errors=$proc.StandardError.ReadToEndAsync();Clock=[Diagnostics.Stopwatch]::StartNew()
-        Limit=90;Id=[guid]::NewGuid().ToString('N')
+        Limit=$(if ($Stamp) {12} else {90});Id=[guid]::NewGuid().ToString('N')
     }
 }
 
@@ -40,3 +41,4 @@ function Update-ReadTasks ($Tasks) {
         }
     }
 }
+

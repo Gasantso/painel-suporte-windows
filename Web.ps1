@@ -25,16 +25,33 @@ function Get-UpgradeList {
     } finally {[Console]::OutputEncoding=$old}
 }
 
-function Invoke-SelectedUpgrade ($item) {
+function Start-SelectedUpgrade ($item) {
     $exe=Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
     if ($item.Id -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$' -or $item.Nova -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]*$') {throw 'Seleção inválida'}
-    & $exe upgrade --source winget --exact --id $item.Id --version $item.Nova --interactive
-    if ($LASTEXITCODE -ne 0) {throw 'Atualização não concluída'}
+    $info=[Diagnostics.ProcessStartInfo]::new()
+    $info.FileName=$exe
+    $info.UseShellExecute=$false
+    foreach ($arg in 'upgrade','--source','winget','--exact','--id',$item.Id,'--version',$item.Nova,'--interactive') {
+        $info.ArgumentList.Add($arg)
+    }
+    [Diagnostics.Process]::Start($info)
 }
+
+function Get-InstallState ($job) {
+    if ($job.Process -and $job.Process.HasExited) {
+        $job.State=if ($job.Process.ExitCode -eq 0) {'concluida'} else {'falha'}
+        $job.Process.Dispose()
+        $job.Process=$null
+        $job.Clock.Stop()
+    }
+    @{estado=$job.State;nome=$job.Name;segundos=[int]$job.Clock.Elapsed.TotalSeconds;id=$job.Id}
+}
+
 
 function Start-PanelWeb {
     . "$PSScriptRoot\Tarefas.ps1"
     $tasks=@{}
+    $install=@{State="livre";Clock=[Diagnostics.Stopwatch]::new()}
     $socket=[Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback,0)
     $socket.ExclusiveAddressUse=$true
     $socket.Start()
@@ -48,6 +65,7 @@ function Start-PanelWeb {
         Start-Process "$base/#$token"
         while (!$end) {
             Update-ReadTasks $tasks
+            $null=Get-InstallState $install
             if (!$socket.Pending()) {Start-Sleep -Milliseconds 100; continue}
             $client=$socket.AcceptTcpClient()
             try {
@@ -91,15 +109,26 @@ function Start-PanelWeb {
                                     @{resumo=$summary;total=$totals[0];omitidos=$totals[2];chave=$plan.Key}
                                 }
                                 '^limpar/([a-f0-9]{32})$' {
+                                    if ($install.Process) {throw "Instalação em andamento"}
                                     Invoke-TempCleanup $plan $Matches[1]
                                 }
-                                '^iniciar/(buscar|discos|wifi|impressoras|defender|pendencias|dados)$' {
+                                '^iniciar/(buscar|discos|wifi|impressoras|defender|pendencias|ofertas|dados)$' {
                                     
                                     $name=$Matches[1]
+                                    if ($name -eq 'buscar' -and $install.Process) {throw 'Instalação em andamento'}
                                     if (!$tasks[$name].Process) {
                                         if ($name -eq 'buscar') {$offers=@()}
                                         $tasks[$name]=Start-ReadTask $name
                                     }
+                                    @{id=$tasks[$name].Id}
+                                }
+                                '^iniciar/rtt([46])/([a-f0-9]{64})$' {
+                                    $family=[int]$Matches[1]
+                                    $stamp=$Matches[2]
+                                    $name="rtt$family"
+                                    $approved=@($tasks.wifi.Result.primary | Where-Object {$_.family -eq $family -and $_.stamp -ceq $stamp})
+                                    if ($approved.Count -ne 1 -or $tasks[$name].Process) {throw 'Rota indisponível'}
+                                    $tasks[$name]=Start-ReadTask $name $stamp
                                     @{id=$tasks[$name].Id}
                                 }
                                 '^consulta/([a-f0-9]{32})$' {
@@ -119,14 +148,20 @@ function Start-PanelWeb {
                                     }
                                 }
                                 '^atualizar/([a-f0-9]{32})$' {
+                                    if ($install.Process -or $tasks.buscar.Process) {throw "Operação em andamento"}
                                     $key=$Matches[1]
                                     $selected=@($offers | Where-Object Chave -CEQ $key)
                                     if ($selected.Count -ne 1 -or [datetime]::UtcNow -gt $expires) {throw 'Expirado'}
                                     $offers=@()
-                                    Invoke-SelectedUpgrade $selected[0] | Out-Host
-                                    @{ok=$true}
+                                    $install=@{State='falha';Clock=[Diagnostics.Stopwatch]::StartNew();Name=$selected[0].Nome;Id=$key}
+                                    try {
+                                        $install.Process=Start-SelectedUpgrade $selected[0]
+                                        $install.State='executando'
+                                    } catch {$install.Clock.Stop()}
+                                    Get-InstallState $install
                                 }
-                                '^sair$' {$end=$true; @{ok=$true}}
+                                '^instalacao$' {Get-InstallState $install}
+                                '^sair$' {if ($install.Process) {throw 'Instalação em andamento'}; $end=$true; @{ok=$true}}
                                 default {throw 'Rota inválida'}
                             }
                             $body=ConvertTo-Json -InputObject $data -Depth 8 -Compress
@@ -147,6 +182,10 @@ function Start-PanelWeb {
         }
     } finally {$socket.Stop(); foreach ($job in $tasks.Values) {Stop-ReadTask $job}}
 }
+
+
+
+
 
 
 
