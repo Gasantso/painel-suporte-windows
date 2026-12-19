@@ -1,5 +1,9 @@
 # Painel de Suporte Windows
 
+**Versão atual 1.6.0 · 19/12/2026** — Inclui os gráficos de Hardware da 1.5.0, sinal Wi-Fi, consulta administrativa opcional de sessões e atualização local a cada 30 segundos. Veja o histórico no fim desta página. A consulta de outros perfis foi testada com dados simulados.
+
+#### Nota da publicação anterior
+
 **Versão 1.4.1 · 17/12/2026** — Baixe a pasta completa pelo menu **Code → Download ZIP**. As notas junto às instruções originais indicam o que mudou no painel web.
 
 Painel local para consultar o estado de um computador Windows pelo navegador. Reúne informações do sistema, hardware, rede, aplicativos, bateria e atualizações. A consulta inicial é local. Ações que alteram arquivos ou programas exigem confirmação.
@@ -121,3 +125,22 @@ Em Aplicativos, a tabela de atualizações do WinGet ganhou espaço com a retira
 A versão reúne as alterações de 1.2.0 a 1.4.1 descritas acima. Em Rede, o ícone de olho substituiu o texto Ver mais na 1.4.0. Os filtros dos demais adaptadores e a medição manual de latência foram mantidos. A 1.4.1 simplifica as dicas sem alterar as confirmações.
 
 O iniciador foi testado no Windows. Os testes de instalação usaram processos fictícios para verificar sucesso, falha, navegação em paralelo e bloqueio de duplicatas. A busca online do Windows Update e os registros de impressão foram simulados. Resultados reais dependem dos serviços, políticas e registros disponíveis.
+
+### 1.5.0 · versão local
+
+- Hardware preserva as especificações e mostra até um minuto de amostras na aba atual. A coleta roda em segundo plano, com intervalo alvo de três segundos entre inícios e limite de 12 segundos por processo. Se uma leitura demorar, não há outra em paralelo. Ao sair de Hardware ou ocultar a aba, novas coletas param. Uma leitura já iniciada pode terminar. O histórico fica na memória da página e desaparece ao recarregá-la.
+- CPU mostra o percentual total. RAM compara uso e memória física utilizável pelo Windows, que pode ser menor que a instalada. A GPU mostra o motor mais ocupado entre os disponíveis, agrupando processos do mesmo motor e sem somar motores de vídeo diferentes. O resultado depende do suporte do driver e da janela de amostragem.
+- Leitura e escrita são taxas agregadas dos discos físicos em MB/s decimais, com escala variável. A capacidade em GiB aparece separadamente por volume local fixo com letra. O painel não atribui volumes a discos. Leituras ausentes deixam lacunas. Um valor zero só é exibido quando medido. Não é preciso habilitar contadores, instalar bibliotecas ou elevar permissões.
+
+### 1.6.0 · 19/12/2026 · versão local
+
+- **Rede.** A janela de detalhes ganhou margens internas e uma área própria para latência. A coluna Sinal mostra RSSI em dBm quando disponível. Se houver apenas a qualidade do Windows, mostra barras. Sem leitura, a célula Wi-Fi fica vazia. Cabo e VPN continuam com “Não se aplica”. O painel não converte barras em dBm nem faz varredura.
+- **Outros usuários.** Para esta consulta opcional, clique com o botão direito em **Iniciar Painel.bat** e escolha **Executar como administrador**. Em Visão geral ou Aplicativos, selecione **Consultar sessões** e expanda o perfil. O painel não solicita elevação automaticamente. Use a execução comum para o uso diário.
+- **Alcance.** A lista inclui sessões interativas desta máquina, inclusive desconectadas ainda com logon, exceto a conta que executa o painel. Os dados são da última consulta. Atualizar sessões relê a lista. Ocultar retira o resultado da tela. A consulta não enumera o domínio nem carrega perfis inativos.
+- **Aplicativos por perfil.** São lidos nome, editor e versão nas chaves de desinstalação do usuário já carregadas em HKEY_USERS. Registros da máquina ficam no inventário principal. Aplicativos portáteis e pacotes da loja podem faltar. Sem associação inequívoca ou acesso, o inventário aparece indisponível. O painel não executa instaladores de outros perfis. Não compartilhe capturas reais desta lista.
+
+#### Atualização automática opcional
+
+Marque **Atualizar a cada 30 s** para iniciar um ciclo local e repetir a consulta enquanto a aba estiver visível. A opção começa desmarcada a cada abertura. O painel prioriza a tela atual e prepara as demais em sequência. Ciclos longos não se sobrepõem. Ao desmarcar, uma leitura já iniciada pode terminar.
+
+O ciclo atualiza visão geral, volumes, inventário local, carga de baterias identificadas, rede, discos, periféricos, impressoras, Defender e pendências locais. Os gráficos de Hardware mantêm a frequência própria. Tamanho do perfil, outras sessões, latência, prévia de limpeza, pesquisa online e instalações ficam fora do ciclo. A atualização pode ser adiada durante uma instalação ou com uma janela de detalhes aberta.

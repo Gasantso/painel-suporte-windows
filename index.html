@@ -110,10 +110,54 @@ dialog .routeDetail{margin:0;border:0;max-height:none;overflow-wrap:anywhere}
 dialog>p{padding:0 20px 16px}
 .eye{padding:10px;justify-content:center}
 .hint.driverHint{max-width:100%;white-space:nowrap;text-wrap:nowrap;overflow-x:auto}
+
+.hardware>section{display:flex;flex-direction:column}
+.meter{margin-top:auto;padding-top:15px;font-size:13px;color:#394669;font-variant-numeric:tabular-nums}
+.meter .reading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 12px}
+.meter strong{font-size:15px;color:#292d70}
+.hardware .meter svg{display:block;width:100%;height:58px;margin:7px 0;background:#f3f5ff;border-radius:8px}
+.reading .write{color:#993b12}
+.meter .scale{font-size:12px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.usageNote{font-size:13px;margin:0 0 18px}
+.volumes{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:9px;border-top:1px solid var(--border);padding-top:8px}
+.volumes span:first-child{width:100%;font-weight:600}
+@media(forced-colors:active){.meter svg path,.meter svg circle{stroke:CanvasText}}
+
+/* O histórico tem rolagem própria, sem retirar as margens do diálogo. */
+dialog.networkDialog{--gutter:clamp(16px,3.5vw,28px);width:min(820px,94vw);scrollbar-gutter:stable}
+.networkDialog>.flow:first-child{margin:0;padding:16px var(--gutter);background:#fafaff}
+.networkDialog>.flow h2{overflow-wrap:anywhere;min-width:0}
+.networkDialog .routeDetail{padding:22px var(--gutter) 26px;overflow:visible}
+.routeDetail>.grid{gap:20px 24px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.routeDetail article b{font-size:15px}
+.routeDetail>p{font-size:14px;line-height:1.55;margin:14px 0 20px}
+.networkDialog .routeDetail>.flow{border:1px solid #dce0f7;background:#f5f6ff;border-radius:14px;padding:14px 16px;gap:12px;margin:18px 0 0}
+.routeDetail>section:has(table){max-height:32vh;margin-bottom:12px}
+.routeDetail>h2{font-size:17px;margin:22px 0 12px}
+.routeDetail>p:last-child{margin-bottom:0}
+.signalValue{font-weight:650;color:#373fa3;white-space:nowrap}
+.sessions{padding:18px 20px;margin:16px 0;background:white;border:1px solid var(--border);border-radius:15px}
+.sessions .flow{margin:0}
+.sessions h2{margin:0;font-size:17px}
+.sessions p{font-size:14px;margin:10px 0 0}
+.sessions details{margin-top:12px;border-top:1px solid var(--border);padding:12px 0 0}
+.sessions summary{cursor:pointer;overflow-wrap:anywhere;color:#343c94;font-weight:600}
+.sessions input{max-width:100%;margin:14px 0 10px;background:#f3f5ff}
+.sessions section{margin-bottom:0;max-height:36vh}
+.sessions button{white-space:normal}
+@media(max-width:680px){.routeDetail>.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.networkDialog .routeDetail>.flow button{white-space:normal}}
+@media(max-width:400px){.routeDetail>.grid{grid-template-columns:1fr}.sessions{padding:14px}}
+
+.refreshTools{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;max-width:100%}
+.refreshTools label{display:flex;align-items:center;gap:7px;font-weight:600;color:#354274;font-size:14px;cursor:pointer}
+.refreshTools input{margin:0;width:18px;height:18px}
+#refreshState{color:#48557b;font-size:13px;margin-bottom:10px}
+#refreshState:empty{display:none}
+@media(max-width:560px){.refreshTools{gap:6px 12px}.refreshTools label{font-size:13px}}
 </style>
 <body class="fold">
 <aside id="navigation" aria-label="Navegação"><header title="Suporte Windows"><i aria-hidden="true"></i><span>Suporte Windows</span></header></aside>
-<main><div class="top"><div><small>DIAGNÓSTICO LOCAL</small><h1></h1></div><button id="reload">↻ Recarregar dados</button></div><div id="status" role="status"></div><div id="installStatus" role="status"></div><div id="content"></div></main>
+<main><div class="top"><div><small>DIAGNÓSTICO LOCAL</small><h1></h1></div><div class="refreshTools"><label title="Atualiza dados locais enquanto esta aba estiver visível"><input type="checkbox" id="automatic" autocomplete="off">Atualizar a cada 30 s</label><button id="reload">↻ Recarregar dados</button></div></div><div id="status" role="status"></div><div id="refreshState"></div><div id="installStatus" role="status"></div><div id="content"></div></main>
 <script>
 const $=s=>document.querySelector(s), nav=$('aside'), area=$('#content'), statusLine=$('#status')
 const key=location.hash.slice(1)||sessionStorage.getItem('painel')
@@ -154,19 +198,68 @@ function cards(rows){
 function toggle(text,checked,fn){let l=el('label'),i=el('input',null,l);i.type='checkbox';i.checked=checked;i.onchange=()=>{fn(i.checked);render()};el('span',text,l)}
 const jobs={},results={},errors={}
 const types={0:'dados',1:'discos',2:'wifi',3:'buscar',6:'pendencias',7:'impressoras'}
-let printerTab='filas'
+let printerTab='filas',adminView=false
 async function request(path){
  const response=await fetch('/'+path,{method:'POST',headers:{'X-Painel':key},signal:AbortSignal.timeout(12000)})
  if(!response.ok)throw Error('conexao')
  return response.json()
 }
-async function query(name,detail=false){
+
+const automatic=$('#automatic'), refreshState=$('#refreshState')
+let refreshing=false,autoTimer=null,autoVersion=0
+function canRefresh(){
+ return automatic.checked&&area.isConnected&&!document.hidden
+}
+function autoBlocked(){
+ return !panel||busy||installing||jobs.dados||!!document.querySelector('dialog[open]')
+}
+async function refreshLocal(){
+ if(!canRefresh()||refreshing||autoBlocked())return
+ const version=autoVersion
+ refreshing=true
+ let failed=false
+ try{
+  const priority=({1:'discos',2:'wifi',6:'pendencias',7:'impressoras'})[tab]||'resumo'
+  const queue=new Set([priority,'wifi','resumo','discos','impressoras','defender','pendencias'])
+  for(const name of queue){
+   if(!canRefresh()||version!==autoVersion||autoBlocked())break
+   if(jobs[name])continue
+   refreshState.textContent='Atualizando dados locais em segundo plano…'
+   await query(name,false,true)
+   if(errors[name])failed=true
+  }
+ }finally{
+  refreshing=false
+  if(canRefresh()&&version===autoVersion)refreshState.textContent=(failed?'Algumas consultas falharam · ':autoBlocked()?'Ciclo pausado · ':'Consulta local · ')+new Date().toLocaleTimeString()
+ }
+}
+function changeRefresh(){
+ autoVersion++
+ clearInterval(autoTimer)
+ refreshState.textContent=automatic.checked?(document.hidden?'Pausado':'Atualização local ativa'):''
+ if(canRefresh()){
+  refreshLocal()
+  autoTimer=setInterval(refreshLocal,30000)
+ }
+}
+automatic.checked=false
+automatic.onchange=changeRefresh
+document.addEventListener('visibilitychange',changeRefresh)
+function updateVisible(name){
+ if(document.querySelector('dialog[open]')||area.querySelector('details[open]')||area.contains(document.activeElement)&&document.activeElement.matches('input,select,summary'))return
+ const scroll=area.scrollTop
+ const offsets=[...area.querySelectorAll('section')].map(x=>[x.scrollLeft,x.scrollTop])
+ render()
+ area.scrollTop=scroll
+ area.querySelectorAll('section').forEach((x,i)=>{if(offsets[i])x.scrollTo(...offsets[i])})
+}
+async function query(name,detail=false,background=false){
  if(jobs[name]||busy)return
- jobs[name]=true;delete errors[name];if(!detail)delete results[name]
- if(name==='wifi')timings.clear()
+ jobs[name]=true;delete errors[name];if(!detail&&!background)delete results[name]
+ if(name==='wifi'&&!background)timings.clear()
  if(name==='buscar')offers=null
- if(name==='pendencias'){pending=null;if(!results.defender&&!errors.defender)query('defender')}
- if(!detail&&(name==='dados'||(types[tab]===name||tab===6&&['defender','ofertas'].includes(name))))render()
+ if(name==='pendencias'&&!background){pending=null;if(!results.defender&&!errors.defender)query('defender')}
+ if(!background&&!detail&&(name==='dados'||(types[tab]===name||name==='sessoes'&&[0,3].includes(tab)||tab===6&&['defender','ofertas'].includes(name))))render()
  try{
   const {id}=await request('iniciar/'+name)
   const until=Date.now()+100000
@@ -176,11 +269,21 @@ async function query(name,detail=false){
    const d=await request('consulta/'+id)
    if(d.pendente)continue
    if(d.erro)throw Error(d.erro)
-   results[name]=d
+   if(name==='resumo'){
+    for(const i of [0,1,3]){
+     const part=d.sections[String(i)]
+     if(part?.Estado==='OK')panel[i]=part
+     else errors.resumo='Leitura parcial.'
+    }
+    for(const row of panel[4].Dados){
+     const match=d.charges?.filter(c=>c.name===row.Bateria)
+     if(match?.length===1&&row.Carga!==undefined)row.Carga=match[0].value
+    }
+   }else results[name]=d
    if(name==='buscar')offers=d.itens
    if(name==='pendencias')pending=d
    if(name==='dados'){
-    panel=d.painel;preview=null;profile=null;measureProfile()
+    adminView=d.admin===true;delete results.sessoes;delete errors.sessoes;panel=d.painel;preview=null;profile=null;measureProfile()
     statusLine.textContent='Dados locais coletados às '+new Date().toLocaleTimeString()
    }
    break
@@ -195,7 +298,9 @@ async function query(name,detail=false){
    else if(tab===5)checkTemp()
    else if(types[tab]&&tab!==0&&tab!==3)query(types[tab])
   }
-  if(!detail&&!busy&&(name==='dados'||(types[tab]===name||tab===6&&['defender','ofertas'].includes(name))))render()
+  if(background){
+   if(!busy&&(types[tab]===name||name==='resumo'&&[0,3,4].includes(tab)||tab===6&&name==='defender'))updateVisible(name)
+  }else if(!detail&&!busy&&(name==='dados'||(types[tab]===name||name==='sessoes'&&[0,3].includes(tab)||tab===6&&['defender','ofertas'].includes(name))))render()
  }
 }
 function controls(name,title){
@@ -298,6 +403,7 @@ async function measureRoute(link,measure,output){
 
 async function showRoute(link,eye){
  const dialog=el('dialog',null,document.body)
+ dialog.className='networkDialog'
  dialog.setAttribute('aria-labelledby','detail-title')
  const top=el('div',null,dialog);top.className='flow'
  el('h2',link.adapter+' · IPv'+link.family,top).id='detail-title'
@@ -314,7 +420,8 @@ async function showRoute(link,eye){
  dialog.addEventListener('close',dismiss,{once:true})
  dialog.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();dismiss()}})
  dialog.showModal();close.focus()
- await query('wifi',true)
+ if(jobs.wifi){while(jobs.wifi&&dialog.open)await new Promise(resolve=>setTimeout(resolve,120))}
+ else await query('wifi',true)
  if(!dialog.open)return
  try{
   if(errors.wifi||jobs.wifi)throw Error()
@@ -327,7 +434,7 @@ async function showRoute(link,eye){
  }
 }
 function routeDetail(link,dialog){
- const box=el('section',null,dialog)
+ const box=el('div',null,dialog)
  box.className='routeDetail'
  box.id='route-detail'
 
@@ -340,11 +447,16 @@ function routeDetail(link,dialog){
  metric('Conectado desde',link.history?.Since)
  metric('Taxa do enlace',link.speed)
  metric('Canal Wi-Fi',link.kind==='Wi-Fi'?link.channel:'Não se aplica')
+ if(link.kind==='Wi-Fi'&&signalText(link))metric('Sinal',signalText(link))
  metric('Gateway',link.gateway)
  metric('Rota selecionada',link.rule)
  const radio=link.radio
  if(radio){
-  for(const k of ['Qualidade (Windows)','Conectividade','Autenticação','Criptografia'])metric(k,radio[k])
+  for(const k of ['Qualidade (Windows)','Conectividade','Autenticação','Criptografia']){
+   if(k==='Qualidade (Windows)'&&radio[k]===signalText(link))continue
+   const translated={InternetAccess:'Internet',LocalAccess:'Rede local',ConstrainedInternetAccess:'Internet limitada',None:'Sem conexão',RsnaPsk:'WPA2 Pessoal',Ccmp:'CCMP'}
+   metric(k,Object.hasOwn(translated,radio[k])?translated[radio[k]]:radio[k])
+  }
  }
  el('p','A taxa do enlace mede a conexão local. A velocidade da internet pode ser diferente.',box)
  const row=el('div',null,box);row.className='flow'
@@ -367,6 +479,13 @@ function routeDetail(link,dialog){
   el('p','Até 10 desconexões nos últimos 200 eventos. Sem registro não há garantia de estabilidade.'+(log.Limited?' A leitura foi parcial.':''),box)
  }
 }
+function signalText(link){
+ if(link.kind!=='Wi-Fi')return 'Não se aplica'
+ const rssi=String(link.signal||'').trim()
+ if(/^-[1-9][0-9]{0,2} dBm$/.test(rssi)&&parseInt(rssi,10)>=-127)return rssi
+ const bars=link.radio?.['Qualidade (Windows)']||rssi
+ return /^[0-5] *[/] *5 barras$/.test(bars)?bars:''
+}
 function networkScreen(){
  const data=controls('wifi','Conexão em uso')
  if(!data)return
@@ -383,7 +502,7 @@ function networkScreen(){
   el('span',link.kind,device).className='routeMeta'
   const ip=el('td',(link.ip||'Indisponível').split(', ').join('\n'),tr)
   ip.dataset.key='IP'
-  el('td',link.signal,tr)
+  el('td',signalText(link),tr).className='signalValue'
   const eye=btn('',()=>showRoute(link,eye),el('td',null,tr))
   eye.className='eye';eye.id='eye-'+link.family
   eye.title='Detalhes da conexão IPv'+link.family+' · '+link.adapter
@@ -408,7 +527,118 @@ function networkScreen(){
  }
 }
 function visible(n){return (inactive||n.Estado==='Up')&&(noIP||!!String(n.IP||'').trim())}
+
+const recent=[]
+const valid=n=>Number.isFinite(n)&&n>=0
+const number=(n,digits=1)=>n.toLocaleString('pt-BR',{maximumFractionDigits:digits})
+let sampleTimer=null,sampling=false,epoch=0,watching=false
+function syncSamples(){
+ const wanted=!!panel&&tab===1&&!document.hidden&&area.isConnected
+ if(wanted===watching)return
+ watching=wanted;epoch++
+ clearTimeout(sampleTimer)
+ if(wanted){drawSamples();if(!sampling)sampleHardware()}
+}
+document.addEventListener('visibilitychange',syncSamples)
+async function sampleHardware(){
+ if(!watching||sampling)return
+ sampling=true
+ const started=performance.now(),generation=epoch
+ let result=null
+ try{
+  const {id}=await request('iniciar/uso')
+  for(;;){
+   if(!watching||generation!==epoch||performance.now()-started>15000)break
+   await new Promise(resolve=>setTimeout(resolve,460))
+   if(!watching||generation!==epoch)break
+   const value=await request('consulta/'+id)
+   if(value.pendente)continue
+   if(!value.erro)result=value
+   break
+  }
+ }catch{}finally{
+  sampling=false
+  if(watching){
+   const now=performance.now()
+   sampleTimer=setTimeout(sampleHardware,Math.max(550,3000-(now-started)))
+   if(generation===epoch){
+    recent.push({time:now,epoch,data:result})
+    while(recent.length>24||recent[0].time<now-60000)recent.shift()
+    drawSamples()
+   }
+  }
+ }
+}
+function drawSamples(){
+ const latest=recent.at(-1)
+ const fresh=latest&&latest.epoch===epoch
+ const data=fresh?latest.data:null
+ const empty=fresh?'Indisponível':'Coletando…'
+ const note=area.querySelector('.usageNote')
+ if(note)note.textContent=(data?'Leitura às '+new Date().toLocaleTimeString():empty)+' · Até 1 min de histórico nesta aba. Lacunas indicam pausas ou dados ausentes.'
+ const value=(sample,key)=>key==='ram'?sample?.ram?.percent:sample?.[key]
+ const now=fresh?latest.time:performance.now()
+ for(const box of area.querySelectorAll('.meter')){
+  const key=box.dataset.metric, disk=key==='read'
+  const keys=disk?['read','write']:[key]
+  const labels={cpu:'CPU total',ram:'RAM usada / utilizável',gpu:'GPU · motor mais ocupado',read:'Leitura',write:'Escrita'}
+  box.replaceChildren()
+  const line=el('div',null,box);line.className='reading'
+  let maximum=disk?1:100
+  if(disk)for(const item of recent)for(const k of keys){
+   const n=value(item.data,k)
+   if(valid(n))maximum=Math.max(maximum,Math.ceil(n))
+  }
+  const descriptions=[]
+  for(const k of keys){
+   const n=value(data,k)
+   let reading=empty
+   if(valid(n)){
+    reading=disk?((n>0&&n<.01?'< 0,01':number(n,2))+' MB/s'):number(n)+'%'
+    if(k==='ram')reading=number(data.ram.used)+' / '+number(data.ram.total)+' GiB · '+reading
+   }
+   const desc=labels[k]+' · '+reading
+   descriptions.push(desc)
+   if(disk)el('strong',(k==='write'?'┄ ':'━ ')+desc,line).className=k
+   else{el('span',labels[k],line);el('strong',reading,line)}
+  }
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+  svg.setAttribute('viewBox','0 0 360 58');svg.setAttribute('preserveAspectRatio','none')
+  svg.setAttribute('role','img')
+  svg.setAttribute('aria-label',descriptions.join('. ')+'. Último minuto, escala de 0 a '+maximum+(disk?' MB/s':'%.'))
+  box.append(svg)
+  function shape(type,attrs){
+   const item=document.createElementNS(svg.namespaceURI,type)
+   for(const [k,v] of Object.entries(attrs))item.setAttribute(k,v)
+   svg.append(item)
+  }
+  shape('path',{d:'M0 5H360M0 29H360M0 53H360',stroke:'#d7dcf4',fill:'none'})
+  for(const k of keys){
+   const color=k==='write'?'#b44918':'#4246c6'
+   let path='',previous=null
+   for(const point of recent){
+    const n=value(point.data,k)
+    if(!valid(n)||now-point.time>60000){previous=null;continue}
+    const x=355-(now-point.time)*350/60000,y=53-48*n/maximum
+    const join=previous&&point.epoch===previous.epoch&&point.time-previous.time<5500
+    path+=(join?'L':'M')+x+' '+y
+    if(!join||point===latest)shape('circle',{cx:x,cy:y,r:2.6,fill:color})
+    previous=point
+   }
+   if(path)shape('path',{d:path,fill:'none',stroke:color,'stroke-width':2.2,'vector-effect':'non-scaling-stroke','stroke-dasharray':k==='write'?'5 4':'none'})
+  }
+  const axis=el('div',null,box);axis.className='scale'
+  el('span','−60 s',axis);el('span','0 a '+number(maximum)+(disk?' MB/s · total dos discos':'%'),axis);el('span',fresh?'Última leitura':'Agora',axis)
+  if(disk){
+   const list=el('div',null,box);list.className='volumes'
+   el('span','Espaço usado / total por volume local',list)
+   if(!data?.volumes?.length)el('span',empty,list)
+   else for(const v of data.volumes)el('span',v.drive+'  '+number(v.used)+' / '+number(v.total)+' GiB',list)
+  }
+ }
+}
 function render(){
+ syncSamples()
  area.replaceChildren();$('h1').textContent=names[tab]
  nav.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',Number(b.dataset.tab)===tab))
  if(!panel)return
@@ -416,7 +646,7 @@ function render(){
  
  function rows(i){if(panel[i].Estado!=='OK')el('p',panel[i].Secao+' · '+panel[i].Estado);return panel[i].Dados}
  switch(tab){
- case 0:cards(rows(0));el('p','A data da atualização vem dos eventos do Windows ou de uma estimativa pela versão.');userCard();el('p','Com a Inicialização Rápida, desligar pode manter a contagem de tempo ativo.');el('h2','Armazenamento');for(let d of rows(1)){let box=el('section');el('b',d.Disco+' · '+d.LivreGiB+' GiB livres de '+d.TotalGiB+' GiB',box);let p=el('progress',null,box);p.max=d.TotalGiB;p.value=d.TotalGiB-d.LivreGiB}break
+ case 0:cards(rows(0));el('p','A data da atualização vem dos eventos do Windows ou de uma estimativa pela versão.');userCard();sessionCard();el('p','Com a Inicialização Rápida, desligar pode manter a contagem de tempo ativo.');el('h2','Armazenamento');for(let d of rows(1)){let box=el('section');el('b',d.Disco+' · '+d.LivreGiB+' GiB livres de '+d.TotalGiB+' GiB',box);let p=el('progress',null,box);p.max=d.TotalGiB;p.value=d.TotalGiB-d.LivreGiB}break
  case 1:{
  let hw=rows(8)[0]
  hw=hw||{}
@@ -428,12 +658,14 @@ function render(){
    heading.append(symbol,document.createTextNode(title))
    el('b',value||'Indisponível',card)
    if(info)el('p',info,card)
+   const meter=el('div',null,card);meter.className='meter';meter.dataset.metric=['cpu','ram','gpu','read'][grid.children.length-1]
  }
  let specs=[hw.Nucleos&&hw.Nucleos+' núcleos físicos',hw.Logicos&&hw.Logicos+' processadores lógicos'].filter(Boolean)
  tile(icons[1],'Processador',hw.Processador,specs.join(' · '))
  tile('M2 5H22V17H2ZM6 9V13M10 9V13M14 9V13M18 9V13M5 17V20M10 17V20M15 17V20M20 17V20','Memória RAM instalada',hw.RAM,hw.Modulos?'Composição · '+hw.Modulos:'')
  tile('M2 4H22V17H2ZM12 17V21M7 21H17','Vídeo',hw.Video)
  tile('M5 4H19L22 13V20H2V13ZM2 13H22M6 16.5H7M10 16.5H11','Discos físicos',hw.Unidades)
+ el('p','',area).className='usageNote';drawSamples()
  const disk=controls('discos','Saúde dos discos')
  if(disk){
   if(disk.itens.length)cards(disk.itens)
@@ -450,6 +682,7 @@ function render(){
  break}
  case 2:networkScreen();break
  case 3:{
+ sessionCard()
  let bar=el('div');bar.className='tools'
  let input=el('input',null,bar);input.placeholder='Filtrar por nome ou editor';input.value=term
  const scanButton=btn(jobs.buscar?'Consultando WinGet…':errors.buscar?'Tentar novamente':'Verificar atualizações',scan,bar)
@@ -509,6 +742,37 @@ function render(){
  security()
  break}
  }}
+
+function sessionCard(){
+ if(!adminView)return
+ const box=el('div');box.className='sessions'
+ const head=el('div',null,box);head.className='flow'
+ el('h2','Outros usuários com sessão iniciada',head)
+ const data=results.sessoes
+ const refresh=btn(jobs.sessoes?'Consultando…':data?'Atualizar sessões':'Consultar sessões',()=>query('sessoes'),head)
+ refresh.disabled=!!jobs.sessoes
+ if(data)btn('Ocultar',()=>{delete results.sessoes;render()},head)
+ el('p','Somente leitura · Inclui sessões desconectadas. A lista mostra apenas programas registrados por perfil.',box)
+ if(errors.sessoes)el('p','Consulta indisponível. Tente novamente.',box)
+ if(!data)return
+ if(!data.perfis.length)el('p','Nenhuma outra sessão de usuário encontrada.',box)
+ for(const item of data.perfis){
+  const detail=el('details',null,box)
+  const label=item.usuario+' · Sessão '+item.sessao+' · '+item.estado
+  el('summary',label+(item.disponivel?' · '+item.apps.length+' aplicativo(s)':''),detail)
+  if(!item.disponivel){el('p','Não foi possível confirmar ou ler o perfil desta sessão.',detail);continue}
+  if(!item.apps.length){el('p','Nenhum aplicativo registrado para este perfil nas fontes consultadas.',detail);continue}
+  const filter=el('input',null,detail)
+  filter.type='search';filter.placeholder='Filtrar por nome ou editor'
+  filter.setAttribute('aria-label','Filtrar aplicativos de '+label)
+  const list=el('div',null,detail)
+  filter.oninput=()=>{
+   list.replaceChildren()
+   table(item.apps.filter(x=>(x.Nome+' '+x.Editor).toLowerCase().includes(filter.value.trim().toLowerCase())),list)
+  }
+  detail.ontoggle=()=>{if(detail.open)filter.oninput()}
+ }
+}
 function userCard(){
  el('h2','Perfil atual')
  let box=el('section');box.className='grid'
@@ -595,9 +859,10 @@ document.addEventListener('keydown',e=>{
  else if(nav.contains(e.target)){keyboardNav=true;syncMenu()}
 })
 names.forEach((name,i)=>{menu(name,icons[i===6?8:i],()=>{if(touchOpen)closeMenu();tab=i;area.scrollTop=0;statusLine.textContent='';if(i===5&&panel)checkTemp();else {render();const name=types[i];if(panel&&name&&i!==0&&i!==3&&!results[name]&&!errors[name])query(name)}}).dataset.tab=i})
-menu('Encerrar painel','M12 2V11M6 5A9 9 0 1 0 18 5',()=>installing?installNotice('Aguarde o fim da instalação antes de encerrar o painel.'):task('sair','Encerrando…',()=>{sessionStorage.clear();document.body.replaceChildren();el('h2','Painel encerrado. Pode fechar esta aba.',document.body)}))
+menu('Encerrar painel','M12 2V11M6 5A9 9 0 1 0 18 5',()=>installing?installNotice('Aguarde o fim da instalação antes de encerrar o painel.'):task('sair','Encerrando…',()=>{automatic.checked=false;changeRefresh();sessionStorage.clear();document.body.replaceChildren();syncSamples();el('h2','Painel encerrado. Pode fechar esta aba.',document.body)}))
 $('#reload').onclick=load;render();load();monitorInstall()
 </script></html>
+
 
 
 

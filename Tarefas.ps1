@@ -14,7 +14,7 @@
     @{
         Name=$Name;Process=$proc;Output=$proc.StandardOutput.ReadToEndAsync()
         Errors=$proc.StandardError.ReadToEndAsync();Clock=[Diagnostics.Stopwatch]::StartNew()
-        Limit=$(if ($Stamp) {12} else {90});Id=[guid]::NewGuid().ToString('N')
+        Limit=$(if ($Stamp -or $Name -eq 'uso') {12} else {90});Id=[guid]::NewGuid().ToString('N')
     }
 }
 
@@ -41,4 +41,5 @@ function Update-ReadTasks ($Tasks) {
         }
     }
 }
+
 

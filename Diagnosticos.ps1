@@ -83,7 +83,8 @@ function Get-WifiStatus {
         if ($n.NetworkInterfaceType -ne 'Wireless80211' -or $n.OperationalStatus -ne 'Up') {continue}
         $p=@($profiles | Where-Object {$_.Id -eq $n.Id.Trim('{}') -and $_.Level -ne 'None'})
         $r=@($signals | Where-Object {$_.Active -and $_.InstanceName -eq $n.Description})
-        $signal=if ($r.Count -eq 1) {$r[0].Ndis80211ReceivedSignalStrength}
+        $signal=Get-CurrentChannel $n.Id -Rssi
+        if(!$signal -and $r.Count -eq 1){$signal=$r[0].Ndis80211ReceivedSignalStrength}
         $link=if ($p.Count -eq 1) {$p[0]}
         [pscustomobject]@{
             'Wi-Fi'=$n.Name
@@ -91,12 +92,13 @@ function Get-WifiStatus {
             PerfilWiFi=$link.ProfileName
             Conectividade=$link.Level
             'Taxa do enlace'=$(if ($n.Speed -gt 0) {"$([math]::Round($n.Speed/1e6,1)) Mb/s"})
-            'Sinal (RSSI)'=$(if ($signal -lt 0 -and $signal -ge -127) {"$signal dBm"})
+            'Sinal (RSSI)'=$(if ($null -ne $signal -and $signal -is [ValueType] -and $signal -lt 0 -and $signal -ge -127) {"$signal dBm"})
             'Qualidade (Windows)'=$(if ($null -ne $link.Bars -and $link.Bars -in 0..5) {"$($link.Bars) / 5 barras"})
             Autenticação=$link.Auth
             Criptografia=$link.Cipher
         }
     }
 }
+
 
 

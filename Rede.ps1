@@ -193,7 +193,7 @@ function Get-NetworkView {
             ip=$ips -join ', ';speed=$nic.Speed;gateway=$gw.IPAddressToString
             stamp=$(if ($gw) {Get-LinkStamp $nic $r $family})
             channel=$(if ($wireless) {Get-CurrentChannel $nic.Key} else {'Não se aplica'})
-            signal=$(if (!$wireless) {'Não se aplica'} elseif ($radio.'Sinal (RSSI)') {$radio.'Sinal (RSSI)'} else {'Indisponível'})
+            signal=$(if ($wireless) {Format-LinkSignal $radio} else {'Não se aplica'})
             radio=$radio;history=$log
         }
     })
@@ -230,7 +230,7 @@ function Send-GatewayEcho ($Gateway) {
 
 
 
-function Get-CurrentChannel ($Key) {
+function Get-CurrentChannel ($Key,[switch]$Rssi) {
     try {
         $guid=[guid]$Key
         if (!('PanelWifiChannel' -as [type])) {
@@ -242,7 +242,7 @@ public static class PanelWifiChannel {
     [DllImport("wlanapi.dll")] static extern uint WlanQueryInterface(IntPtr client, ref Guid id, int opcode, IntPtr reserved, out uint size, out IntPtr data, IntPtr type);
     [DllImport("wlanapi.dll")] static extern void WlanFreeMemory(IntPtr data);
     [DllImport("wlanapi.dll")] static extern uint WlanCloseHandle(IntPtr client, IntPtr reserved);
-    public static int Read(Guid id) {
+    public static int Read(Guid id, int opcode) {
         IntPtr client, data = IntPtr.Zero;
         uint version, size;
         if (WlanOpenHandle(2, IntPtr.Zero, out version, out client)!=0) return 0;
@@ -252,7 +252,7 @@ public static class PanelWifiChannel {
             WlanFreeMemory(data);
             data=IntPtr.Zero;
             // wlan_intf_opcode_channel_number = 8. No scan or location-sensitive connection query.
-            if (WlanQueryInterface(client,ref id,8,IntPtr.Zero,out size,out data,IntPtr.Zero)!=0 || size!=4) return 0;
+            if (WlanQueryInterface(client,ref id,opcode,IntPtr.Zero,out size,out data,IntPtr.Zero)!=0 || size!=4) return 0;
             return Marshal.ReadInt32(data);
         } finally {
             if(data!=IntPtr.Zero) WlanFreeMemory(data);
@@ -262,8 +262,16 @@ public static class PanelWifiChannel {
 }
 "@
         }
-        $channel=[PanelWifiChannel]::Read($guid)
+        if($Rssi){return [PanelWifiChannel]::Read($guid,0x10000102)}
+        $channel=[PanelWifiChannel]::Read($guid,8)
         if ($channel -gt 0 -and $channel -le 233) {return $channel}
     } catch {}
 }
 
+function Format-LinkSignal ($Radio) {
+    $db=[string]$Radio.'Sinal (RSSI)'
+    if($db -match '^(-[1-9]\d{0,2}) dBm$' -and [int]$Matches[1] -ge -127){return $db}
+    $bars=[string]$Radio.'Qualidade (Windows)'
+    if($bars -match '^[0-5] / 5 barras$'){return $bars}
+    return ''
+}

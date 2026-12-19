@@ -48,6 +48,7 @@ function Get-InstallState ($job) {
 }
 
 
+. "$PSScriptRoot\Sessoes.ps1"
 function Start-PanelWeb {
     . "$PSScriptRoot\Tarefas.ps1"
     $tasks=@{}
@@ -112,9 +113,10 @@ function Start-PanelWeb {
                                     if ($install.Process) {throw "Instalação em andamento"}
                                     Invoke-TempCleanup $plan $Matches[1]
                                 }
-                                '^iniciar/(buscar|discos|wifi|impressoras|defender|pendencias|ofertas|dados)$' {
+                                '^iniciar/(buscar|sessoes|resumo|uso|discos|wifi|impressoras|defender|pendencias|ofertas|dados)$' {
                                     
                                     $name=$Matches[1]
+                                    if ($name -eq 'sessoes' -and !(Test-PanelAdmin)) {throw 'Acesso restrito'}
                                     if ($name -eq 'buscar' -and $install.Process) {throw 'Instalação em andamento'}
                                     if (!$tasks[$name].Process) {
                                         if ($name -eq 'buscar') {$offers=@()}
@@ -182,6 +184,9 @@ function Start-PanelWeb {
         }
     } finally {$socket.Stop(); foreach ($job in $tasks.Values) {Stop-ReadTask $job}}
 }
+
+
+
 
 
 
